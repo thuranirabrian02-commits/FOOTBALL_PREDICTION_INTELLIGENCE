@@ -1,4 +1,3 @@
-
 from .historical_data_collector import (
     HistoricalDataCollector,
     HistoricalDataError,
@@ -11,6 +10,12 @@ from .fixture_collector import (
     FixtureCollectionResult,
 )
 
+from .odds_collector import (
+    OddsCollector,
+    OddsCollectionError,
+    OddsCollectionResult,
+)
+
 __all__ = [
     "HistoricalDataCollector",
     "HistoricalDataError",
@@ -18,4 +23,7 @@ __all__ = [
     "FixtureCollector",
     "FixtureCollectionError",
     "FixtureCollectionResult",
+    "OddsCollector",
+    "OddsCollectionError",
+    "OddsCollectionResult",
 ]
