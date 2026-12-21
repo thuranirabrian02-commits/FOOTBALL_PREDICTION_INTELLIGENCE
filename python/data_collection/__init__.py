@@ -16,6 +16,12 @@ from .odds_collector import (
     OddsCollectionResult,
 )
 
+from .data_validation_engine import (
+    DataValidationEngine,
+    DataValidationError,
+    DataValidationResult,
+)
+
 __all__ = [
     "HistoricalDataCollector",
     "HistoricalDataError",
@@ -26,4 +32,7 @@ __all__ = [
     "OddsCollector",
     "OddsCollectionError",
     "OddsCollectionResult",
+    "DataValidationEngine",
+    "DataValidationError",
+    "DataValidationResult",
 ]
