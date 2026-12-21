@@ -1,0 +1,12 @@
+numpy
+pandas
+scipy
+scikit-learn
+statsmodels
+requests
+beautifulsoup4
+lxml
+pydantic
+pytest
+pytest-cov
+matplotlib
