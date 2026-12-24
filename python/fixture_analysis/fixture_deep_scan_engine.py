@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -57,6 +57,12 @@ class FixtureDeepScanResult:
     warnings: list[str]
     sufficient_data: bool
 
+    data_quality_score: float = 0.0
+    signal_conflicts: list[dict[str, Any]] | None = None
+    analysis_status: dict[str, Any] | None = None
+    point_in_time_validated: bool = False
+    fixture_date: str | None = None
+
     def summary(self) -> dict[str, Any]:
         """Return the complete fixture analysis as a dictionary."""
 
@@ -72,6 +78,7 @@ class FixtureDeepScanResult:
         return {
             "home_team": self.home_team,
             "away_team": self.away_team,
+            "fixture_date": self.fixture_date,
             "head_to_head": serialize(self.head_to_head),
             "home_performance": serialize(self.home_performance),
             "away_performance": serialize(self.away_performance),
@@ -83,6 +90,18 @@ class FixtureDeepScanResult:
                 self.statistical_comparison
             ),
             "data_quality": self.data_quality.copy(),
+            "data_quality_score": self.data_quality_score,
+            "signal_conflicts": (
+                self.signal_conflicts.copy()
+                if self.signal_conflicts is not None
+                else []
+            ),
+            "analysis_status": (
+                self.analysis_status.copy()
+                if self.analysis_status is not None
+                else {}
+            ),
+            "point_in_time_validated": self.point_in_time_validated,
             "warnings": self.warnings.copy(),
             "sufficient_data": self.sufficient_data,
         }
@@ -90,16 +109,29 @@ class FixtureDeepScanResult:
 
 class FixtureDeepScanEngine:
     """
-    Integrates the fixture analysis engines into one analytical workflow.
+    Integrates fixture analysis engines into one analytical workflow.
 
-    The original H2H, home-performance and away-performance engines
-    remain mandatory.
+    The H2H, home-performance and away-performance engines remain
+    mandatory. Other analyses are attempted independently.
 
-    Other analyses are attempted independently. An unavailable optional
-    analysis is recorded as a warning instead of stopping the scan.
+    When fixture_date is supplied, historical matches dated on or
+    after that date are excluded to prevent look-ahead leakage.
 
     This engine does not predict match outcomes or recommend bets.
     """
+
+    OPTIONAL_ANALYSIS_NAMES = (
+        "recent_form",
+        "goals_trend",
+        "first_half",
+        "second_half",
+        "opponent_strength",
+        "team_consistency",
+        "defensive_vulnerability",
+        "attacking_strength",
+        "fixture_congestion",
+        "team_news",
+    )
 
     def __init__(
         self,
@@ -245,27 +277,63 @@ class FixtureDeepScanEngine:
             raise FixtureDeepScanError(
                 f"{field_name} must be a non-empty string."
             )
-
         return name.strip()
 
     @staticmethod
-    def _serialize_result(result: Any) -> Any:
-        if result is None:
-            return None
+    def _prepare_historical_matches(
+        matches: pd.DataFrame,
+        fixture_date: Any,
+    ) -> tuple[pd.DataFrame, pd.Timestamp | None, int, int]:
+        """
+        Validate and apply a strict point-in-time historical cutoff.
 
-        if hasattr(result, "summary") and callable(result.summary):
-            return result.summary()
+        Rows with invalid dates are excluded when a fixture date is
+        supplied because their chronological position cannot be trusted.
+        """
 
-        return result
+        if fixture_date is None:
+            return matches.copy(), None, 0, 0
+
+        try:
+            cutoff = pd.to_datetime(fixture_date, utc=True, errors="raise")
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise FixtureDeepScanError(
+                "fixture_date must be a valid date or timestamp."
+            ) from exc
+
+        if pd.isna(cutoff):
+            raise FixtureDeepScanError(
+                "fixture_date must be a valid date or timestamp."
+            )
+
+        parsed_dates = pd.to_datetime(
+            matches["date"],
+            utc=True,
+            errors="coerce",
+        )
+
+        invalid_date_count = int(parsed_dates.isna().sum())
+        valid_date_mask = parsed_dates.notna()
+
+        before_cutoff_mask = parsed_dates < cutoff
+        eligible_mask = valid_date_mask & before_cutoff_mask
+
+        excluded_future_count = int(
+            (valid_date_mask & ~before_cutoff_mask).sum()
+        )
+
+        filtered = matches.loc[eligible_mask].copy()
+
+        return (
+            filtered,
+            cutoff,
+            invalid_date_count,
+            excluded_future_count,
+        )
 
     @staticmethod
     def _extract_comparable_metrics(result: Any) -> dict[str, float]:
-        """
-        Extract only recognized statistical metrics.
-
-        Match counts, identifiers and quality metadata are deliberately
-        excluded from team-strength comparisons.
-        """
+        """Extract recognized finite numeric team-strength metrics."""
 
         if result is None:
             return {}
@@ -357,6 +425,142 @@ class FixtureDeepScanEngine:
             )
             return None
 
+    @staticmethod
+    def _build_signal_conflicts(
+        comparison_result: Any | None,
+    ) -> list[dict[str, Any]]:
+        """
+        Identify metrics that favour opposing teams.
+
+        These are cross-metric disagreements, not proof that an engine
+        is incorrect. They should be reviewed alongside sample sizes.
+        """
+
+        if comparison_result is None:
+            return []
+
+        comparisons = getattr(
+            comparison_result,
+            "comparisons",
+            None,
+        )
+
+        if not isinstance(comparisons, pd.DataFrame):
+            return []
+
+        if "advantage" not in comparisons.columns:
+            return []
+
+        home_rows = comparisons[
+            comparisons["advantage"] == "home"
+        ]
+        away_rows = comparisons[
+            comparisons["advantage"] == "away"
+        ]
+
+        if home_rows.empty or away_rows.empty:
+            return []
+
+        home_metrics = home_rows["metric"].astype(str).tolist()
+        away_metrics = away_rows["metric"].astype(str).tolist()
+
+        return [
+            {
+                "type": "opposing_metric_signals",
+                "home_favouring_metrics": home_metrics,
+                "away_favouring_metrics": away_metrics,
+                "description": (
+                    "Some metrics favour the home team while others "
+                    "favour the away team."
+                ),
+            }
+        ]
+
+    def _calculate_data_quality_score(
+        self,
+        h2h_result: Any,
+        home_result: Any,
+        away_result: Any,
+        optional_status: dict[str, dict[str, Any]],
+        comparison_result: Any | None,
+        point_in_time_validated: bool,
+    ) -> float:
+        """
+        Calculate a 0-100 data-quality score.
+
+        Weights:
+            Mandatory historical sample coverage: 50%
+            Optional analysis sufficiency: 25%
+            Statistical comparison: 15%
+            Point-in-time validation: 10%
+
+        This is a data-quality measure, not a match probability.
+        """
+
+        def sample_coverage(result: Any, minimum: int) -> float:
+            count = getattr(result, "total_matches", 0)
+
+            if (
+                isinstance(count, bool)
+                or not isinstance(count, (int, np.integer))
+                or count < 0
+            ):
+                return 0.0
+
+            return min(float(count) / minimum, 1.0)
+
+        mandatory_coverage = np.mean(
+            [
+                sample_coverage(
+                    h2h_result,
+                    self.minimum_h2h_matches,
+                ),
+                sample_coverage(
+                    home_result,
+                    self.minimum_home_matches,
+                ),
+                sample_coverage(
+                    away_result,
+                    self.minimum_away_matches,
+                ),
+            ]
+        )
+
+        optional_values = [
+            1.0 if status["status"] == "sufficient" else 0.0
+            for status in optional_status.values()
+        ]
+
+        optional_coverage = (
+            float(np.mean(optional_values))
+            if optional_values
+            else 0.0
+        )
+
+        comparison_coverage = (
+            1.0
+            if (
+                comparison_result is not None
+                and bool(
+                    getattr(
+                        comparison_result,
+                        "sufficient_data",
+                        False,
+                    )
+                )
+            )
+            else 0.0
+        )
+
+        score = (
+            50.0 * float(mandatory_coverage)
+            + 25.0 * optional_coverage
+            + 15.0 * comparison_coverage
+            + 10.0 * float(point_in_time_validated)
+        )
+
+        return round(float(np.clip(score, 0.0, 100.0)), 2)
+
     def analyze(
         self,
         matches: pd.DataFrame,
@@ -365,23 +569,7 @@ class FixtureDeepScanEngine:
         fixture_date: Any = None,
         news: pd.DataFrame | None = None,
     ) -> FixtureDeepScanResult:
-        """
-        Run the integrated analysis for one fixture.
-
-        Parameters
-        ----------
-        matches:
-            Historical match DataFrame.
-        home_team:
-            Home team name.
-        away_team:
-            Away team name.
-        fixture_date:
-            Actual scheduled fixture date. Required for congestion
-            analysis and team-news freshness evaluation.
-        news:
-            Optional team-news DataFrame.
-        """
+        """Run the integrated analysis for one football fixture."""
 
         if not isinstance(matches, pd.DataFrame):
             raise FixtureDeepScanError(
@@ -392,7 +580,6 @@ class FixtureDeepScanEngine:
             home_team,
             "home_team",
         )
-
         away_name = self._validate_team_name(
             away_team,
             "away_team",
@@ -424,21 +611,53 @@ class FixtureDeepScanEngine:
                 "news must be a pandas DataFrame when supplied."
             )
 
-        # Mandatory original analyses.
+        (
+            historical_matches,
+            parsed_fixture_date,
+            invalid_date_count,
+            excluded_future_count,
+        ) = self._prepare_historical_matches(
+            matches,
+            fixture_date,
+        )
+
+        warnings: list[str] = []
+
+        point_in_time_validated = parsed_fixture_date is not None
+
+        if not point_in_time_validated:
+            warnings.append(
+                "Point-in-time validation was not performed because "
+                "fixture_date was not supplied."
+            )
+
+        if invalid_date_count:
+            warnings.append(
+                f"{invalid_date_count} historical rows had invalid dates "
+                "and were excluded."
+            )
+
+        if excluded_future_count:
+            warnings.append(
+                f"{excluded_future_count} matches dated on or after "
+                "the fixture date were excluded."
+            )
+
+        # Mandatory analyses.
         try:
             h2h_result = self.h2h_engine.analyze(
-                matches,
+                historical_matches,
                 home_name,
                 away_name,
             )
 
             home_result = self.home_engine.analyze(
-                matches,
+                historical_matches,
                 home_name,
             )
 
             away_result = self.away_engine.analyze(
-                matches,
+                historical_matches,
                 away_name,
             )
 
@@ -450,8 +669,6 @@ class FixtureDeepScanEngine:
             raise FixtureDeepScanError(
                 f"Mandatory component analysis failed: {exc}"
             ) from exc
-
-        warnings: list[str] = []
 
         analyses: dict[str, Any] = {}
 
@@ -479,7 +696,7 @@ class FixtureDeepScanEngine:
                 result = self._run_optional_analysis(
                     name=analysis_name,
                     engine=analysis_engine,
-                    matches=matches,
+                    matches=historical_matches,
                     team=team,
                     warnings=warnings,
                     fixture_date=fixture_date,
@@ -491,7 +708,7 @@ class FixtureDeepScanEngine:
         analyses["home_team"] = home_team_results
         analyses["away_team"] = away_team_results
 
-        # Build team-level metric collections from available results.
+        # Extract comparable metrics.
         home_metrics: dict[str, float] = {}
         away_metrics: dict[str, float] = {}
 
@@ -529,52 +746,51 @@ class FixtureDeepScanEngine:
                 f"Statistical comparison unavailable: {exc}"
             )
 
+        # Mandatory analysis sufficiency.
         h2h_sufficient = bool(h2h_result.sufficient_data)
         home_sufficient = bool(home_result.sufficient_data)
         away_sufficient = bool(away_result.sufficient_data)
 
-        optional_status: dict[str, dict[str, bool]] = {}
+        # Detailed status for every optional analysis.
+        optional_status: dict[str, dict[str, Any]] = {}
 
         for team_name, team_results in (
             (home_name, home_team_results),
             (away_name, away_team_results),
         ):
             for analysis_name, result in team_results.items():
+                if result is None:
+                    status = "unavailable"
+                elif bool(
+                    getattr(result, "sufficient_data", False)
+                ):
+                    status = "sufficient"
+                else:
+                    status = "insufficient"
+
                 key = f"{team_name}:{analysis_name}"
 
                 optional_status[key] = {
                     "available": result is not None,
-                    "sufficient": (
-                        bool(getattr(result, "sufficient_data", False))
-                        if result is not None
-                        else False
-                    ),
+                    "sufficient": status == "sufficient",
+                    "status": status,
                 }
 
-        data_quality = {
-            "head_to_head_sufficient": h2h_sufficient,
-            "home_performance_sufficient": home_sufficient,
-            "away_performance_sufficient": away_sufficient,
-            "head_to_head_matches": h2h_result.total_matches,
-            "home_performance_matches": home_result.total_matches,
-            "away_performance_matches": away_result.total_matches,
-            "minimum_h2h_matches": self.minimum_h2h_matches,
-            "minimum_home_matches": self.minimum_home_matches,
-            "minimum_away_matches": self.minimum_away_matches,
-            "optional_analyses": optional_status,
-            "statistical_comparison_available": (
-                comparison_result is not None
-            ),
-            "statistical_comparison_sufficient": (
-                bool(comparison_result.sufficient_data)
-                if comparison_result is not None
-                else False
-            ),
-            "home_comparable_metrics": len(home_metrics),
-            "away_comparable_metrics": len(away_metrics),
-            "fixture_date_supplied": fixture_date is not None,
-            "team_news_supplied": news is not None,
-        }
+                if status == "insufficient":
+                    warnings.append(
+                        f"{analysis_name} analysis for {team_name} "
+                        "ran but reported insufficient data."
+                    )
+
+        signal_conflicts = self._build_signal_conflicts(
+            comparison_result
+        )
+
+        if signal_conflicts:
+            warnings.append(
+                "Conflicting statistical signals detected between "
+                "home-favouring and away-favouring metrics."
+            )
 
         if not h2h_sufficient:
             warnings.append(
@@ -597,11 +813,78 @@ class FixtureDeepScanEngine:
                 f"{self.minimum_away_matches} required."
             )
 
+        comparison_sufficient = (
+            bool(comparison_result.sufficient_data)
+            if comparison_result is not None
+            else False
+        )
+
+        data_quality_score = self._calculate_data_quality_score(
+            h2h_result=h2h_result,
+            home_result=home_result,
+            away_result=away_result,
+            optional_status=optional_status,
+            comparison_result=comparison_result,
+            point_in_time_validated=point_in_time_validated,
+        )
+
         sufficient_data = (
             h2h_sufficient
             and home_sufficient
             and away_sufficient
         )
+
+        data_quality = {
+            "head_to_head_sufficient": h2h_sufficient,
+            "home_performance_sufficient": home_sufficient,
+            "away_performance_sufficient": away_sufficient,
+            "head_to_head_matches": h2h_result.total_matches,
+            "home_performance_matches": home_result.total_matches,
+            "away_performance_matches": away_result.total_matches,
+            "minimum_h2h_matches": self.minimum_h2h_matches,
+            "minimum_home_matches": self.minimum_home_matches,
+            "minimum_away_matches": self.minimum_away_matches,
+            "optional_analyses": optional_status,
+            "statistical_comparison_available": (
+                comparison_result is not None
+            ),
+            "statistical_comparison_sufficient": comparison_sufficient,
+            "home_comparable_metrics": len(home_metrics),
+            "away_comparable_metrics": len(away_metrics),
+            "fixture_date_supplied": fixture_date is not None,
+            "point_in_time_validated": point_in_time_validated,
+            "historical_rows_received": len(matches),
+            "historical_rows_used": len(historical_matches),
+            "invalid_date_rows_excluded": invalid_date_count,
+            "future_or_fixture_date_rows_excluded": excluded_future_count,
+            "team_news_supplied": news is not None,
+            "data_quality_score": data_quality_score,
+            "signal_conflict_count": len(signal_conflicts),
+        }
+
+        analysis_status = {
+            "mandatory": {
+                "head_to_head": (
+                    "sufficient" if h2h_sufficient else "insufficient"
+                ),
+                "home_performance": (
+                    "sufficient" if home_sufficient else "insufficient"
+                ),
+                "away_performance": (
+                    "sufficient" if away_sufficient else "insufficient"
+                ),
+            },
+            "optional": optional_status,
+            "statistical_comparison": (
+                "sufficient"
+                if comparison_sufficient
+                else (
+                    "insufficient"
+                    if comparison_result is not None
+                    else "unavailable"
+                )
+            ),
+        }
 
         return FixtureDeepScanResult(
             home_team=home_name,
@@ -614,4 +897,13 @@ class FixtureDeepScanEngine:
             data_quality=data_quality,
             warnings=warnings,
             sufficient_data=sufficient_data,
+            data_quality_score=data_quality_score,
+            signal_conflicts=signal_conflicts,
+            analysis_status=analysis_status,
+            point_in_time_validated=point_in_time_validated,
+            fixture_date=(
+                parsed_fixture_date.isoformat()
+                if parsed_fixture_date is not None
+                else None
+            ),
         )
