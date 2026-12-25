@@ -1,3 +1,4 @@
+
 from types import SimpleNamespace
 
 import pandas as pd
@@ -99,9 +100,14 @@ class FakePredictionEngine:
                 "no": 0.40,
             },
             scoreline_probabilities={
-                "1-0": 0.20,
-                "1-1": 0.15,
-                "2-1": 0.25,
+                "0-0": 0.10,
+                "1-0": 0.15,
+                "0-1": 0.10,
+                "1-1": 0.20,
+                "2-0": 0.15,
+                "0-2": 0.10,
+                "2-1": 0.10,
+                "1-2": 0.10,
             },
             home_expected_goals=1.65,
             away_expected_goals=1.05,
@@ -296,6 +302,73 @@ def test_returns_both_model_predictions_and_expected_goals():
         "yes": 0.60,
         "no": 0.40,
     }
+
+
+def test_derived_markets_are_generated_for_both_models():
+    engine, _, _, _ = build_engine()
+
+    result = engine.analyze(
+        make_matches(),
+        "Arsenal",
+        "Chelsea",
+        fixture_date="2026-12-25",
+    )
+
+    for model_name in ("Poisson", "Dixon-Coles"):
+        prediction = result.model_predictions[model_name]
+
+        assert prediction.derived_markets is not None
+        assert prediction.derived_markets.scoreline_count == 8
+        assert prediction.derived_markets.probability_mass_covered == pytest.approx(
+            1.0
+        )
+
+        assert prediction.derived_markets.double_chance["1X"] == pytest.approx(
+            0.70
+        )
+
+        assert prediction.derived_markets.double_chance["X2"] == pytest.approx(
+            0.60
+        )
+
+        assert prediction.derived_markets.total_goals["over_2_5"] == pytest.approx(
+            0.20
+        )
+
+
+def test_derived_markets_are_calculated_independently_per_model():
+    engine, _, poisson_engine, dixon_engine = build_engine()
+
+    result = engine.analyze(
+        make_matches(),
+        "Arsenal",
+        "Chelsea",
+        fixture_date="2026-12-25",
+    )
+
+    poisson = result.model_predictions["Poisson"]
+    dixon = result.model_predictions["Dixon-Coles"]
+
+    assert poisson.derived_markets is not dixon.derived_markets
+
+    assert poisson.raw_scoreline_probabilities == (
+        poisson_engine.analyze(
+            make_matches().assign(
+                date=pd.to_datetime(make_matches()["date"], utc=True)
+            ).rename(
+                columns={
+                    "date": "Date",
+                    "home_team": "HomeTeam",
+                    "away_team": "AwayTeam",
+                    "home_goals": "FTHG",
+                    "away_goals": "FTAG",
+                }
+            ),
+            "Arsenal",
+            "Chelsea",
+            as_of_date=pd.Timestamp("2026-12-25", tz="UTC"),
+        ).scoreline_probabilities
+    )
 
 
 def test_calibrates_each_model_using_its_own_calibrator():
@@ -566,3 +639,4 @@ def test_summary_is_serialisable_dictionary():
     assert summary["away_team"] == "Chelsea"
     assert summary["status"] == "MODEL_PREDICTIONS_AVAILABLE_NO_SELECTION"
     assert "Poisson" in summary["model_predictions"]
+    assert summary["model_predictions"]["Poisson"]["derived_markets"] is not None

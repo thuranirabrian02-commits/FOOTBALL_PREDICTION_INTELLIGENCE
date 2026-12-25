@@ -11,16 +11,25 @@ from python.fixture_analysis.fixture_deep_scan_engine import (
     FixtureDeepScanEngine,
     FixtureDeepScanError,
 )
+
 from .poisson_prediction_engine import (
     PoissonPredictionEngine,
     PoissonPredictionError,
 )
+
 from .dixon_coles_prediction_engine import (
     DixonColesPredictionEngine,
     DixonColesPredictionError,
 )
+
 from .probability_calibration_engine import (
     ProbabilityCalibrationError,
+)
+
+from .derived_football_markets_engine import (
+    DerivedFootballMarketsEngine,
+    DerivedFootballMarketsError,
+    DerivedFootballMarketsResult,
 )
 
 
@@ -30,7 +39,7 @@ class UnifiedFixturePredictionError(Exception):
 
 @dataclass
 class ModelFixturePrediction:
-    """Raw and optionally calibrated predictions from one model."""
+    """Raw, derived and optionally calibrated predictions from one model."""
 
     model_name: str
     raw_market_probabilities: dict[str, dict[str, float]]
@@ -38,6 +47,7 @@ class ModelFixturePrediction:
     calibrated_market_probabilities: dict[str, dict[str, float]]
     expected_goals: dict[str, float]
     data_quality: dict[str, Any]
+    derived_markets: DerivedFootballMarketsResult | None = None
     warnings: list[str] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
@@ -85,11 +95,15 @@ class UnifiedFixturePredictionResult:
 class UnifiedFixturePredictionEngine:
     """
     Coordinates fixture analysis, statistical prediction, calibration,
-    and previously validated model selection.
+    derived markets and previously validated model selection.
 
     Historical match data is filtered strictly before fixture_date.
-    Fixture analysis uses the lower-case schema, while prediction engines
-    use the uppercase schema.
+
+    The fixture analysis engine uses the lower-case schema, while the
+    statistical prediction engines use the uppercase schema.
+
+    Derived markets are calculated independently from each model's
+    own joint scoreline probability distribution.
 
     Calibrators must be fitted independently for each model and only on
     historical predictions whose fixtures finished before the calibration
@@ -106,13 +120,22 @@ class UnifiedFixturePredictionEngine:
         dixon_coles_engine: DixonColesPredictionEngine | None = None,
         calibrators_by_model: dict[str, Any] | None = None,
         model_selection_result: Any | None = None,
+        derived_markets_engine: DerivedFootballMarketsEngine | None = None,
     ) -> None:
         self.fixture_analysis_engine = (
             fixture_analysis_engine or FixtureDeepScanEngine()
         )
-        self.poisson_engine = poisson_engine or PoissonPredictionEngine()
+
+        self.poisson_engine = (
+            poisson_engine or PoissonPredictionEngine()
+        )
+
         self.dixon_coles_engine = (
             dixon_coles_engine or DixonColesPredictionEngine()
+        )
+
+        self.derived_markets_engine = (
+            derived_markets_engine or DerivedFootballMarketsEngine()
         )
 
         self.calibrators_by_model = dict(calibrators_by_model or {})
@@ -120,7 +143,11 @@ class UnifiedFixturePredictionEngine:
 
     @staticmethod
     def _parse_fixture_date(value: Any) -> pd.Timestamp:
-        parsed = pd.to_datetime(value, errors="coerce", utc=True)
+        parsed = pd.to_datetime(
+            value,
+            errors="coerce",
+            utc=True,
+        )
 
         if pd.isna(parsed):
             raise UnifiedFixturePredictionError(
@@ -130,11 +157,15 @@ class UnifiedFixturePredictionEngine:
         return parsed
 
     @staticmethod
-    def _validate_team_name(value: str, field_name: str) -> str:
+    def _validate_team_name(
+        value: str,
+        field_name: str,
+    ) -> str:
         if not isinstance(value, str) or not value.strip():
             raise UnifiedFixturePredictionError(
                 f"{field_name} must be a non-empty string."
             )
+
         return value.strip()
 
     @staticmethod
@@ -151,7 +182,6 @@ class UnifiedFixturePredictionEngine:
                 "matches cannot be empty."
             )
 
-        # Accept either project schema, but never modify the caller's frame.
         lower_columns = {
             "date",
             "home_team",
@@ -159,6 +189,7 @@ class UnifiedFixturePredictionEngine:
             "home_goals",
             "away_goals",
         }
+
         upper_columns = {
             "Date",
             "HomeTeam",
@@ -171,12 +202,26 @@ class UnifiedFixturePredictionEngine:
 
         if lower_columns.issubset(source.columns):
             lower = source[
-                ["date", "home_team", "away_team", "home_goals", "away_goals"]
+                [
+                    "date",
+                    "home_team",
+                    "away_team",
+                    "home_goals",
+                    "away_goals",
+                ]
             ].copy()
+
         elif upper_columns.issubset(source.columns):
             lower = source[
-                ["Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG"]
+                [
+                    "Date",
+                    "HomeTeam",
+                    "AwayTeam",
+                    "FTHG",
+                    "FTAG",
+                ]
             ].copy()
+
             lower.columns = [
                 "date",
                 "home_team",
@@ -184,6 +229,7 @@ class UnifiedFixturePredictionEngine:
                 "home_goals",
                 "away_goals",
             ]
+
         else:
             raise UnifiedFixturePredictionError(
                 "matches must contain either "
@@ -200,6 +246,7 @@ class UnifiedFixturePredictionEngine:
         warnings: list[str] = []
 
         invalid_dates = int(lower["date"].isna().sum())
+
         if invalid_dates:
             warnings.append(
                 f"{invalid_dates} historical rows have invalid dates."
@@ -209,6 +256,7 @@ class UnifiedFixturePredictionEngine:
             lower["home_goals"],
             errors="coerce",
         )
+
         lower["away_goals"] = pd.to_numeric(
             lower["away_goals"],
             errors="coerce",
@@ -222,6 +270,7 @@ class UnifiedFixturePredictionEngine:
         )
 
         invalid_goal_count = int(invalid_goals.sum())
+
         if invalid_goal_count:
             warnings.append(
                 f"{invalid_goal_count} historical rows have invalid goal values."
@@ -235,6 +284,7 @@ class UnifiedFixturePredictionEngine:
         )
 
         invalid_team_count = int(invalid_teams.sum())
+
         if invalid_team_count:
             warnings.append(
                 f"{invalid_team_count} historical rows have invalid team names."
@@ -265,6 +315,7 @@ class UnifiedFixturePredictionEngine:
         lower["away_goals"] = lower["away_goals"].astype(int)
 
         upper = lower.copy(deep=True)
+
         upper.columns = [
             "Date",
             "HomeTeam",
@@ -290,6 +341,7 @@ class UnifiedFixturePredictionEngine:
         for key, value in values.items():
             try:
                 probability = float(value)
+
             except (TypeError, ValueError) as exc:
                 raise UnifiedFixturePredictionError(
                     f"{market_name} contains a non-numeric probability."
@@ -303,9 +355,11 @@ class UnifiedFixturePredictionEngine:
             result[str(key)] = probability
 
         total = sum(result.values())
+
         if not np.isclose(total, 1.0, atol=1e-5):
             raise UnifiedFixturePredictionError(
-                f"{market_name} probabilities must sum to 1; got {total:.8f}."
+                f"{market_name} probabilities must sum to 1; "
+                f"got {total:.8f}."
             )
 
         return result
@@ -358,7 +412,8 @@ class UnifiedFixturePredictionEngine:
         for value in scorelines.values():
             if not np.isfinite(value) or not 0 <= value <= 1:
                 raise UnifiedFixturePredictionError(
-                    "Scoreline probabilities must be finite and between 0 and 1."
+                    "Scoreline probabilities must be finite "
+                    "and between 0 and 1."
                 )
 
         if scorelines and sum(scorelines.values()) > 1.00001:
@@ -367,6 +422,40 @@ class UnifiedFixturePredictionEngine:
             )
 
         return markets, scorelines
+
+    def _derive_model_markets(
+        self,
+        model_name: str,
+        scorelines: dict[str, float],
+        warnings: list[str],
+    ) -> DerivedFootballMarketsResult | None:
+        """
+        Derive markets from this model's own scoreline distribution.
+
+        A failure here must not invalidate otherwise valid base predictions.
+        """
+
+        if not scorelines:
+            warnings.append(
+                f"{model_name} derived markets unavailable: "
+                "no scoreline probabilities were supplied."
+            )
+            return None
+
+        try:
+            return self.derived_markets_engine.analyze(scorelines)
+
+        except (
+            DerivedFootballMarketsError,
+            ValueError,
+            TypeError,
+            KeyError,
+            ArithmeticError,
+        ) as exc:
+            warnings.append(
+                f"{model_name} derived-market calculation failed: {exc}"
+            )
+            return None
 
     @staticmethod
     def _calibration_market_name(market: str) -> str:
@@ -377,6 +466,7 @@ class UnifiedFixturePredictionEngine:
             "OVER_2_5": "over_2_5",
             "OVER_3_5": "over_3_5",
         }
+
         return mapping[market]
 
     def _calibrate_model_markets(
@@ -421,7 +511,10 @@ class UnifiedFixturePredictionEngine:
                     calibrated_yes = float(
                         calibrator.calibrate_binary(
                             calibration_name,
-                            np.asarray([values["yes"]], dtype=float),
+                            np.asarray(
+                                [values["yes"]],
+                                dtype=float,
+                            ),
                         )[0]
                     )
 
@@ -434,7 +527,10 @@ class UnifiedFixturePredictionEngine:
                     calibrated_over = float(
                         calibrator.calibrate_binary(
                             calibration_name,
-                            np.asarray([values["over"]], dtype=float),
+                            np.asarray(
+                                [values["over"]],
+                                dtype=float,
+                            ),
                         )[0]
                     )
 
@@ -447,14 +543,22 @@ class UnifiedFixturePredictionEngine:
                 warnings.append(
                     f"{model_name} {market} was not calibrated: {exc}"
                 )
-            except (KeyError, TypeError, ValueError, IndexError) as exc:
+
+            except (
+                KeyError,
+                TypeError,
+                ValueError,
+                IndexError,
+            ) as exc:
                 warnings.append(
                     f"{model_name} {market} calibration failed: {exc}"
                 )
 
         return calibrated_markets
 
-    def _get_selected_models(self) -> tuple[dict[str, str], list[str]]:
+    def _get_selected_models(
+        self,
+    ) -> tuple[dict[str, str], list[str]]:
         if self.model_selection_result is None:
             return {}, []
 
@@ -478,15 +582,20 @@ class UnifiedFixturePredictionEngine:
         warnings: list[str] = []
 
         for market, model_name in selected.items():
-            if not isinstance(market, str) or not isinstance(model_name, str):
+            if (
+                not isinstance(market, str)
+                or not isinstance(model_name, str)
+            ):
                 warnings.append(
-                    "An invalid market/model entry was ignored in model selection."
+                    "An invalid market/model entry was ignored "
+                    "in model selection."
                 )
                 continue
 
             matching = next(
                 (
-                    name for name in supported
+                    name
+                    for name in supported
                     if name.lower() == model_name.strip().lower()
                 ),
                 None,
@@ -494,7 +603,8 @@ class UnifiedFixturePredictionEngine:
 
             if matching is None:
                 warnings.append(
-                    f"Selected model '{model_name}' for {market} is not available."
+                    f"Selected model '{model_name}' for {market} "
+                    "is not available."
                 )
                 continue
 
@@ -510,8 +620,16 @@ class UnifiedFixturePredictionEngine:
         fixture_date: Any,
         news: pd.DataFrame | None = None,
     ) -> UnifiedFixturePredictionResult:
-        home_team = self._validate_team_name(home_team, "home_team")
-        away_team = self._validate_team_name(away_team, "away_team")
+
+        home_team = self._validate_team_name(
+            home_team,
+            "home_team",
+        )
+
+        away_team = self._validate_team_name(
+            away_team,
+            "away_team",
+        )
 
         if home_team.casefold() == away_team.casefold():
             raise UnifiedFixturePredictionError(
@@ -521,9 +639,12 @@ class UnifiedFixturePredictionEngine:
         cutoff = self._parse_fixture_date(fixture_date)
         cutoff_text = cutoff.isoformat()
 
-        lower, upper, warnings = self._normalise_historical_matches(matches)
+        lower, upper, warnings = self._normalise_historical_matches(
+            matches
+        )
 
-        # Strict point-in-time rule: no match on or after the fixture cutoff.
+        # Strict point-in-time rule:
+        # no historical match on or after the fixture cutoff.
         lower = lower.loc[lower["date"] < cutoff].copy()
         upper = upper.loc[upper["Date"] < cutoff].copy()
 
@@ -546,7 +667,11 @@ class UnifiedFixturePredictionEngine:
 
                 warnings.extend(
                     str(item)
-                    for item in getattr(fixture_analysis, "warnings", [])
+                    for item in getattr(
+                        fixture_analysis,
+                        "warnings",
+                        [],
+                    )
                 )
 
                 if not getattr(
@@ -555,10 +680,15 @@ class UnifiedFixturePredictionEngine:
                     False,
                 ):
                     warnings.append(
-                        "Fixture analysis did not confirm point-in-time validation."
+                        "Fixture analysis did not confirm "
+                        "point-in-time validation."
                     )
 
-            except (FixtureDeepScanError, ValueError, KeyError) as exc:
+            except (
+                FixtureDeepScanError,
+                ValueError,
+                KeyError,
+            ) as exc:
                 warnings.append(
                     f"Fixture deep scan could not be completed: {exc}"
                 )
@@ -594,6 +724,13 @@ class UnifiedFixturePredictionEngine:
                         self._extract_market_probabilities(prediction)
                     )
 
+                    # Each model gets its own derived-market calculation.
+                    derived_markets = self._derive_model_markets(
+                        model_name,
+                        scorelines,
+                        model_warnings,
+                    )
+
                     calibrated_markets = self._calibrate_model_markets(
                         model_name,
                         raw_markets,
@@ -601,9 +738,15 @@ class UnifiedFixturePredictionEngine:
                     )
 
                     expected_goals = {
-                        "home": float(prediction.home_expected_goals),
-                        "away": float(prediction.away_expected_goals),
-                        "total": float(prediction.expected_total_goals),
+                        "home": float(
+                            prediction.home_expected_goals
+                        ),
+                        "away": float(
+                            prediction.away_expected_goals
+                        ),
+                        "total": float(
+                            prediction.expected_total_goals
+                        ),
                     }
 
                     if not all(
@@ -621,8 +764,13 @@ class UnifiedFixturePredictionEngine:
                         calibrated_market_probabilities=calibrated_markets,
                         expected_goals=expected_goals,
                         data_quality=dict(
-                            getattr(prediction, "data_quality", {}) or {}
+                            getattr(
+                                prediction,
+                                "data_quality",
+                                {},
+                            ) or {}
                         ),
+                        derived_markets=derived_markets,
                         warnings=model_warnings,
                     )
 
@@ -635,6 +783,7 @@ class UnifiedFixturePredictionEngine:
                     warnings.append(
                         f"{model_name} prediction unavailable: {exc}"
                     )
+
                 except (
                     UnifiedFixturePredictionError,
                     ProbabilityCalibrationError,
@@ -653,37 +802,55 @@ class UnifiedFixturePredictionEngine:
                 "there is no valid pre-fixture historical data."
             )
 
-        selected_models, selection_warnings = self._get_selected_models()
+        selected_models, selection_warnings = (
+            self._get_selected_models()
+        )
+
         warnings.extend(selection_warnings)
 
-        selected_market_probabilities: dict[str, dict[str, float]] = {}
-        calibrated_selected: dict[str, dict[str, float]] = {}
+        selected_market_probabilities: dict[
+            str,
+            dict[str, float],
+        ] = {}
+
+        calibrated_selected: dict[
+            str,
+            dict[str, float],
+        ] = {}
 
         for market, model_name in selected_models.items():
             model_prediction = model_predictions.get(model_name)
 
             if model_prediction is None:
                 warnings.append(
-                    f"No prediction from selected model {model_name} for {market}."
+                    f"No prediction from selected model "
+                    f"{model_name} for {market}."
                 )
                 continue
 
-            raw_market = model_prediction.raw_market_probabilities.get(market)
+            raw_market = (
+                model_prediction.raw_market_probabilities.get(market)
+            )
 
             if raw_market is None:
                 warnings.append(
-                    f"Selected model {model_name} did not produce market {market}."
+                    f"Selected model {model_name} did not "
+                    f"produce market {market}."
                 )
                 continue
 
             selected_market_probabilities[market] = dict(raw_market)
 
             calibrated_market = (
-                model_prediction.calibrated_market_probabilities.get(market)
+                model_prediction.calibrated_market_probabilities.get(
+                    market
+                )
             )
 
             if calibrated_market is not None:
-                calibrated_selected[market] = dict(calibrated_market)
+                calibrated_selected[market] = dict(
+                    calibrated_market
+                )
 
         if model_predictions:
             status = (
@@ -719,4 +886,3 @@ class UnifiedFixturePredictionEngine:
             status=status,
             warnings=warnings,
         )
-
