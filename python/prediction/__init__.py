@@ -108,6 +108,12 @@ from .daily_betting_portfolio_engine import (
     DailyBettingPortfolioResult,
 )
 
+from .daily_betting_risk_control_engine import (
+    DailyBettingRiskControlEngine,
+    DailyBettingRiskControlError,
+    DailyBettingRiskControlResult,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -168,4 +174,7 @@ __all__ = [
     "DailyBettingPortfolioEngine",
     "DailyBettingPortfolioError",
     "DailyBettingPortfolioResult",
+    "DailyBettingRiskControlEngine",
+    "DailyBettingRiskControlError",
+    "DailyBettingRiskControlResult",
 ]
