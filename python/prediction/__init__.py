@@ -140,6 +140,12 @@ from .market_specific_performance_engine import (
     MarketSpecificPerformanceSummary,
 )
 
+from .prediction_drift_monitoring_engine import (
+    PredictionDriftMonitoringEngine,
+    PredictionDriftMonitoringError,
+    PredictionDriftResult,
+    PredictionDriftSummary,
+)
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -218,4 +224,8 @@ __all__ = [
     "MarketSpecificPerformanceError",
     "MarketPerformanceResult",
     "MarketSpecificPerformanceSummary",
+    "PredictionDriftMonitoringEngine",
+    "PredictionDriftMonitoringError",
+    "PredictionDriftResult",
+    "PredictionDriftSummary",
 ]
