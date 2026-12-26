@@ -102,6 +102,12 @@ from .bankroll_stake_management_engine import (
     BankrollStakeManagementResult,
 )
 
+from .daily_betting_portfolio_engine import (
+    DailyBettingPortfolioEngine,
+    DailyBettingPortfolioError,
+    DailyBettingPortfolioResult,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -159,4 +165,7 @@ __all__ = [
     "BankrollStakeManagementEngine",
     "BankrollStakeManagementError",
     "BankrollStakeManagementResult",
+    "DailyBettingPortfolioEngine",
+    "DailyBettingPortfolioError",
+    "DailyBettingPortfolioResult",
 ]
