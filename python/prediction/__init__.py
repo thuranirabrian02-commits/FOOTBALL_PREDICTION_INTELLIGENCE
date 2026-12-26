@@ -133,6 +133,13 @@ from .drawdown_losing_streak_engine import (
     DrawdownLosingStreakResult,
 )
 
+from .market_specific_performance_engine import (
+    MarketSpecificPerformanceEngine,
+    MarketSpecificPerformanceError,
+    MarketPerformanceResult,
+    MarketSpecificPerformanceSummary,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -207,4 +214,8 @@ __all__ = [
     "DrawdownLosingStreakEngine",
     "DrawdownLosingStreakError",
     "DrawdownLosingStreakResult",
+    "MarketSpecificPerformanceEngine",
+    "MarketSpecificPerformanceError",
+    "MarketPerformanceResult",
+    "MarketSpecificPerformanceSummary",
 ]
