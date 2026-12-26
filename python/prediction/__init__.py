@@ -146,6 +146,12 @@ from .prediction_drift_monitoring_engine import (
     PredictionDriftResult,
     PredictionDriftSummary,
 )
+
+from .model_performance_degradation_engine import (
+    ModelPerformanceDegradationEngine,
+    ModelPerformanceDegradationError,
+    ModelPerformanceDegradationResult,
+)
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -228,4 +234,7 @@ __all__ = [
     "PredictionDriftMonitoringError",
     "PredictionDriftResult",
     "PredictionDriftSummary",
+    "ModelPerformanceDegradationEngine",
+    "ModelPerformanceDegradationError",
+    "ModelPerformanceDegradationResult",
 ]
