@@ -127,6 +127,11 @@ from .historical_betting_performance_engine import (
     HistoricalBettingPerformanceError,
     HistoricalBettingPerformanceResult,
 )
+from .drawdown_losing_streak_engine import (
+    DrawdownLosingStreakEngine,
+    DrawdownLosingStreakError,
+    DrawdownLosingStreakResult,
+)
 
 __all__ = [
     "PoissonPredictionEngine",
@@ -199,4 +204,7 @@ __all__ = [
     "HistoricalBettingPerformanceEngine",
     "HistoricalBettingPerformanceError",
     "HistoricalBettingPerformanceResult",
+    "DrawdownLosingStreakEngine",
+    "DrawdownLosingStreakError",
+    "DrawdownLosingStreakResult",
 ]
