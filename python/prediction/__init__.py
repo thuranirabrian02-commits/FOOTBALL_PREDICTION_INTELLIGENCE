@@ -122,6 +122,12 @@ from .bet_execution_settlement_engine import (
     BetExecutionSettlementSummary,
 )
 
+from .historical_betting_performance_engine import (
+    HistoricalBettingPerformanceEngine,
+    HistoricalBettingPerformanceError,
+    HistoricalBettingPerformanceResult,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -190,4 +196,7 @@ __all__ = [
     "BetRecord",
     "BetSettlementResult",
     "BetExecutionSettlementSummary",
+    "HistoricalBettingPerformanceEngine",
+    "HistoricalBettingPerformanceError",
+    "HistoricalBettingPerformanceResult",
 ]
