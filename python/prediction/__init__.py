@@ -172,6 +172,15 @@ from .best_market_selection_engine import (
     MarketSelectionCandidate,
 )
 
+
+from .accumulator_construction_engine import (
+    AccumulatorConstructionEngine,
+    AccumulatorConstructionError,
+    AccumulatorConstructionResult,
+    AccumulatorLegCandidate,
+    ConstructedAccumulator,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -267,4 +276,9 @@ __all__ = [
     "BestMarketSelectionError",
     "BestMarketSelectionResult",
     "MarketSelectionCandidate",
+    "AccumulatorConstructionEngine",
+    "AccumulatorConstructionError",
+    "AccumulatorConstructionResult",
+    "AccumulatorLegCandidate",
+    "ConstructedAccumulator",
 ]
