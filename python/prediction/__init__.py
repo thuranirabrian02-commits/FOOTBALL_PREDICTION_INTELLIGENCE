@@ -152,6 +152,13 @@ from .model_performance_degradation_engine import (
     ModelPerformanceDegradationError,
     ModelPerformanceDegradationResult,
 )
+
+from .automated_strategy_evaluation_engine import (
+    AutomatedStrategyEvaluationEngine,
+    AutomatedStrategyEvaluationError,
+    AutomatedStrategyEvaluationResult,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -237,4 +244,6 @@ __all__ = [
     "ModelPerformanceDegradationEngine",
     "ModelPerformanceDegradationError",
     "ModelPerformanceDegradationResult",
+    "AutomatedStrategyEvaluationEngine",
+    "AutomatedStrategyEvaluationError",
 ]
