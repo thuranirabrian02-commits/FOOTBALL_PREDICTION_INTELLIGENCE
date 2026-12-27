@@ -181,6 +181,15 @@ from .accumulator_construction_engine import (
     ConstructedAccumulator,
 )
 
+
+from .final_betting_decision_engine import (
+    FinalBettingDecisionEngine,
+    FinalBettingDecisionError,
+    FinalBettingDecision,
+    FinalBettingDecisionResult,
+)
+
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -281,4 +290,9 @@ __all__ = [
     "AccumulatorConstructionResult",
     "AccumulatorLegCandidate",
     "ConstructedAccumulator",
+    "FinalBettingDecisionEngine",
+    "FinalBettingDecisionError",
+    "FinalBettingDecision",
+    "FinalBettingDecisionResult",
+
 ]
