@@ -113,6 +113,10 @@ from .fixture_prioritisation_engine import (
         FixturePrioritisationError,
         FixturePriorityCandidate,
 )
+from .daily_analysis_orchestration_engine import (
+    DailyAnalysisOrchestrationEngine,
+        DailyAnalysisOrchestrationError,
+)
 
 __all__ = [
     "HeadToHeadAnalysisEngine",
@@ -168,9 +172,11 @@ __all__ = [
     "DailyFixtureDiscoveryResult",
     "DiscoveredFixture",
     "DataFreshnessMonitoringEngine",
-        "DataFreshnessMonitoringError",
-        "DataFreshnessRecord",
-        "FixturePrioritisationEngine",
-            "FixturePrioritisationError",
-            "FixturePriorityCandidate",
+    "DataFreshnessMonitoringError",
+    "DataFreshnessRecord",
+    "FixturePrioritisationEngine",
+    "FixturePrioritisationError",
+    "FixturePriorityCandidate",
+    "DailyAnalysisOrchestrationEngine",
+    "DailyAnalysisOrchestrationError",
 ]
