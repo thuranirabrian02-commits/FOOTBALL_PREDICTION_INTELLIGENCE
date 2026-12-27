@@ -102,6 +102,11 @@ from .daily_fixture_discovery_engine import (
     DiscoveredFixture,
 )
 
+from .data_freshness_monitoring_engine import (
+    DataFreshnessMonitoringEngine,
+        DataFreshnessMonitoringError,
+        DataFreshnessRecord,
+)
 
 __all__ = [
     "HeadToHeadAnalysisEngine",
@@ -156,4 +161,7 @@ __all__ = [
     "DailyFixtureDiscoveryError",
     "DailyFixtureDiscoveryResult",
     "DiscoveredFixture",
+    "DataFreshnessMonitoringEngine",
+        "DataFreshnessMonitoringError",
+        "DataFreshnessRecord",
 ]
