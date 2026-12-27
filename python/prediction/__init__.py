@@ -165,6 +165,13 @@ from .risk_adjusted_strategy_selection_engine import (
     RiskAdjustedStrategySelectionResult,
 )
 
+from .best_market_selection_engine import (
+    BestMarketSelectionEngine,
+    BestMarketSelectionError,
+    BestMarketSelectionResult,
+    MarketSelectionCandidate,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -255,5 +262,9 @@ __all__ = [
     "AutomatedStrategyEvaluationResult",
     "RiskAdjustedStrategySelectionEngine",
     "RiskAdjustedStrategySelectionError",
-    "RiskAdjustedStrategySelectionResult"
+    "RiskAdjustedStrategySelectionResult",
+    "BestMarketSelectionEngine",
+    "BestMarketSelectionError",
+    "BestMarketSelectionResult",
+    "MarketSelectionCandidate",
 ]
