@@ -89,6 +89,17 @@ from .statistical_comparison_engine import (
     StatisticalComparisonResult,
 )
 
+from .team_strength_engine import (
+    TeamStrengthEngine,
+    TeamStrengthError,
+    TeamStrengthResult,
+)
+
+from .daily_fixture_prediction_engine import (
+    DailyFixturePredictionEngine,
+    DailyFixturePredictionError,
+    DailyFixturePredictionResult
+)
 
 __all__ = [
     "HeadToHeadAnalysisEngine",
@@ -136,4 +147,10 @@ __all__ = [
     "StatisticalComparisonEngine",
     "StatisticalComparisonError",
     "StatisticalComparisonResult",
+    "TeamStrengthEngine",
+    "TeamStrengthError",
+    "TeamStrengthResult",
+    "DailyFixturePredictionEngine",
+    "DailyFixturePredictionError",
+    "DailyFixturePredictionResult"
 ]
