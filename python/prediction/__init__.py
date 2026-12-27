@@ -159,6 +159,12 @@ from .automated_strategy_evaluation_engine import (
     AutomatedStrategyEvaluationResult,
 )
 
+from .risk_adjusted_strategy_selection_engine import (
+    RiskAdjustedStrategySelectionEngine,
+    RiskAdjustedStrategySelectionError,
+    RiskAdjustedStrategySelectionResult,
+)
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -246,4 +252,8 @@ __all__ = [
     "ModelPerformanceDegradationResult",
     "AutomatedStrategyEvaluationEngine",
     "AutomatedStrategyEvaluationError",
+    "AutomatedStrategyEvaluationResult",
+    "RiskAdjustedStrategySelectionEngine",
+    "RiskAdjustedStrategySelectionError",
+    "RiskAdjustedStrategySelectionResult"
 ]
