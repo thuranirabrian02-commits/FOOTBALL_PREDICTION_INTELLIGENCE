@@ -108,6 +108,12 @@ from .data_freshness_monitoring_engine import (
         DataFreshnessRecord,
 )
 
+from .fixture_prioritisation_engine import (
+    FixturePrioritisationEngine,
+        FixturePrioritisationError,
+        FixturePriorityCandidate,
+)
+
 __all__ = [
     "HeadToHeadAnalysisEngine",
     "HeadToHeadAnalysisError",
@@ -164,4 +170,7 @@ __all__ = [
     "DataFreshnessMonitoringEngine",
         "DataFreshnessMonitoringError",
         "DataFreshnessRecord",
+        "FixturePrioritisationEngine",
+            "FixturePrioritisationError",
+            "FixturePriorityCandidate",
 ]
