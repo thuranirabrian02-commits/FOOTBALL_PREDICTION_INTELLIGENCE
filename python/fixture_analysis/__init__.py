@@ -95,11 +95,13 @@ from .team_strength_engine import (
     TeamStrengthResult,
 )
 
-from .daily_fixture_prediction_engine import (
-    DailyFixturePredictionEngine,
-    DailyFixturePredictionError,
-    DailyFixturePredictionResult
+from .daily_fixture_discovery_engine import (
+    DailyFixtureDiscoveryEngine,
+    DailyFixtureDiscoveryError,
+    DailyFixtureDiscoveryResult,
+    DiscoveredFixture,
 )
+
 
 __all__ = [
     "HeadToHeadAnalysisEngine",
@@ -150,7 +152,8 @@ __all__ = [
     "TeamStrengthEngine",
     "TeamStrengthError",
     "TeamStrengthResult",
-    "DailyFixturePredictionEngine",
-    "DailyFixturePredictionError",
-    "DailyFixturePredictionResult"
+    "DailyFixtureDiscoveryEngine",
+    "DailyFixtureDiscoveryError",
+    "DailyFixtureDiscoveryResult",
+    "DiscoveredFixture",
 ]
