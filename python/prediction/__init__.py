@@ -190,6 +190,15 @@ from .final_betting_decision_engine import (
 )
 
 
+from .daily_betting_report_engine import (
+    DailyBettingReportEngine,
+    DailyBettingReportError,
+    DailyBettingReport,
+    DailyBettingReportSection,
+)
+
+
+
 __all__ = [
     "PoissonPredictionEngine",
     "PoissonPredictionError",
@@ -294,5 +303,10 @@ __all__ = [
     "FinalBettingDecisionError",
     "FinalBettingDecision",
     "FinalBettingDecisionResult",
+    "DailyBettingReportEngine",
+    "DailyBettingReportError",
+    "DailyBettingReport",
+    "DailyBettingReportSection",
+
 
 ]
