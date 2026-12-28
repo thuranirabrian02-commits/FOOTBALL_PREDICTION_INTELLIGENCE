@@ -427,29 +427,60 @@ class DataStorageEngine:
                 f"Could not retrieve {table}: {exc}"
             ) from exc
 
+    
     def get_historical_matches(
         self,
         team: str | None = None,
         league: str | None = None,
     ) -> pd.DataFrame:
-        conditions = []
+        """
+        Retrieve historical matches with optional team and league filters.
 
-        if team is not None:
-            conditions.append((
-                "home_team",
-                team,
-            ))
+        When a team is supplied, matches are returned whether the team
+        played at home or away.
+        """
+
+        if team is None:
+            conditions = []
+
+            if league is not None:
+                conditions.append(("league", league))
+
+            return self._retrieve(
+                "historical_matches",
+                conditions,
+            )
+
+        query = """
+            SELECT *
+            FROM historical_matches
+            WHERE (home_team = ? OR away_team = ?)
+        """
+
+        parameters = [team, team]
 
         if league is not None:
-            conditions.append((
-                "league",
-                league,
-            ))
+            query += " AND league = ?"
+            parameters.append(league)
 
-        return self._retrieve(
-            "historical_matches",
-            conditions,
-        )
+        query += " ORDER BY id"
+
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    query,
+                    parameters,
+                ).fetchall()
+
+            return pd.DataFrame([
+                dict(row) for row in rows
+            ])
+
+        except sqlite3.Error as exc:
+            raise DataStorageError(
+                f"Could not retrieve historical matches: {exc}"
+            ) from exc
+
 
     def get_fixtures(
         self,

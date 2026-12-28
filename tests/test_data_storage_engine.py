@@ -212,13 +212,44 @@ def test_different_bookmakers_are_stored(engine, odds_data):
     assert len(engine.get_odds()) == 3
 
 
-def test_filter_historical_matches_by_team(engine, historical_data):
+
+def test_filter_historical_matches_includes_away_team(
+    engine,
+    historical_data,
+):
     engine.store_historical_matches(historical_data)
 
-    result = engine.get_historical_matches(team="Arsenal")
+    result = engine.get_historical_matches(team="Chelsea")
 
     assert len(result) == 1
     assert result.iloc[0]["home_team"] == "Arsenal"
+    assert result.iloc[0]["away_team"] == "Chelsea"
+
+
+def test_filter_historical_matches_by_team_and_league(
+    engine,
+    historical_data,
+):
+    engine.store_historical_matches(historical_data)
+
+    result = engine.get_historical_matches(
+        team="Chelsea",
+        league="Premier League",
+    )
+
+    assert len(result) == 1
+    assert result.iloc[0]["home_team"] == "Arsenal"
+
+
+def test_filter_historical_matches_returns_empty_for_unknown_team(
+    engine,
+    historical_data,
+):
+    engine.store_historical_matches(historical_data)
+
+    result = engine.get_historical_matches(team="Unknown FC")
+
+    assert result.empty
 
 
 def test_filter_historical_matches_by_league(engine, historical_data):
