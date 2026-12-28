@@ -197,6 +197,12 @@ from .daily_betting_report_engine import (
     DailyBettingReportSection,
 )
 
+from .daily_prediction_pipeline_integration_engine import (
+    DailyPredictionPipelineIntegrationEngine,
+    DailyPredictionPipelineIntegrationError,
+    DailyPredictionPipelineResult,
+    FixturePipelineRun,
+)
 
 
 __all__ = [
@@ -307,6 +313,9 @@ __all__ = [
     "DailyBettingReportError",
     "DailyBettingReport",
     "DailyBettingReportSection",
-
+"DailyPredictionPipelineIntegrationEngine",
+    "DailyPredictionPipelineIntegrationError",
+    "DailyPredictionPipelineResult",
+    "FixturePipelineRun",
 
 ]
